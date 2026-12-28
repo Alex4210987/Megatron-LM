@@ -1032,8 +1032,8 @@ def attach_gtp_to_presharded_module(
     ``replica_group``: the caller's gtp_remat-excluded DP x CP group
     (see :func:`_gtp_attach_attrs`).
     """
+    config = getattr(module, "config", None)
     if storage_placement is None:
-        config = getattr(module, "config", None)
         storage_placement = (
             config.gtp_storage_placement if is_grouped and config is not None else "row_shard"
         )
@@ -1052,6 +1052,11 @@ def attach_gtp_to_presharded_module(
         )
         _gtp_restore_replicated_bias(module, gtp_remat_group, pad_length, is_grouped=True)
         return
+    if is_grouped and getattr(config, "moe_single_grouped_weight", False):
+        raise RuntimeError(
+            f"GTP grouped module {type(module).__name__} requested moe_single_grouped_weight=True "
+            "but Transformer Engine did not enable single_grouped_weight."
+        )
     # Use the module's weight_names if it declares them; otherwise create them (grouped modules
     # expose per-expert weight0..weight{num_gemms-1}, non-grouped a single "weight").
     weight_names = getattr(module, "weight_names", None)

@@ -766,15 +766,6 @@ def _gtp_attach_post_init(module, gtp_ctx, is_grouped=False, replica_group=None)
     # super().__init__): downstream code reads it, e.g. the grouped-MLP fusion gate checks
     # fc1.out_features == 2 * fc2.in_features (a shard-sized fc1 would silently disable fusion).
     module.out_features = logical_out_features
-    if (
-        is_grouped
-        and getattr(module.config, "moe_single_grouped_weight", False)
-        and not getattr(module, "single_grouped_weight", False)
-    ):
-        raise RuntimeError(
-            f"GTP grouped module {type(module).__name__} requested moe_single_grouped_weight=True "
-            "but Transformer Engine did not enable single_grouped_weight."
-        )
     attach_gtp_to_presharded_module(
         module, gtp_remat_group, pad_length, is_grouped=is_grouped, replica_group=replica_group
     )
@@ -3746,9 +3737,6 @@ if HAVE_TE and is_te_min_version("1.9.0.dev0"):
                 if self.use_bias:
                     sharded_state_dict[f"{prefix}bias{gemm_idx}"] = sub_sd[f"{gemm_idx}.bias"]
             if is_wm_single and owned_weight_shards:
-                expt_dp_rank = get_pg_rank(self._pg_collection.expt_dp)
-                for _, sh_ten in owned_weight_shards:
-                    sh_ten.replica_id = (*sh_ten.replica_id[:2], expt_dp_rank)
                 sharded_state_dict[f"{prefix}weight"] = (
                     make_whole_matrix_single_grouped_checkpoint_factory(
                         raw_weight, owned_weight_shards
